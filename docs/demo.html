@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run Rate Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<meta name="claude:search" content="Interactive forecasting explorer. Pick one of 150 real monthly business series, move a slider for how many months of the year have passed, and compare where a simple run rate, last year's shape and Holt-Winters each predicted the full-year total against what actually happened. A scoreboard tab shows how all methods scored on the whole held-out set. Also known as a run-rate vs seasonal forecast backtest viewer.">
+<style>
+/* Plan: utilitarian explorer. Left-aligned page, one working card, one scoreboard card. Chart colors are semantic per method. */
+:root{--bg:#f6f7f9;--card:#ffffff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-ink:#ffffff;
+--run:#dc2626;--l3m:#db2777;--naive:#7c3aed;--yoy:#d97706;--ets:#059669;--good:#059669;--bad:#dc2626;
+--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-display:"IBM Plex Sans",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1419;--card:#171d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2a323d;--accent:#6ea0ff;--accent-ink:#0b1020;--run:#f87171;--l3m:#f472b6;--naive:#a78bfa;--yoy:#fbbf24;--ets:#34d399;--good:#34d399;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1419;--card:#171d25;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2a323d;--accent:#6ea0ff;--accent-ink:#0b1020;--run:#f87171;--l3m:#f472b6;--naive:#a78bfa;--yoy:#fbbf24;--ets:#34d399;--good:#34d399;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);line-height:1.5;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 48px;display:flex;flex-direction:column;gap:20px}
+h1{font-family:var(--font-display);font-size:28px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:17px;margin:0;text-wrap:balance}
+p{margin:0}
+.lead{color:var(--muted);max-width:68ch}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+select,button{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+select{width:100%}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.tabs{display:flex;gap:6px}
+.tab{border-radius:999px;padding:6px 14px;font-weight:600}
+.tab[aria-selected=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 11px;font-size:13px}
+.chip i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.chip[aria-pressed=false]{opacity:.45}
+.chart{width:100%;min-width:640px;height:auto;display:block}
+.chart text{fill:var(--muted);font-size:11px;font-family:var(--font-body)}
+.chart .strong{fill:var(--ink)}
+table{width:100%;min-width:560px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right}
+.bar{position:relative;height:10px;background:var(--line);border-radius:5px;min-width:120px}
+.bar b{position:absolute;top:0;bottom:0;border-radius:5px}
+.bar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.verdict{border-left:3px solid var(--accent);padding:4px 0 4px 12px}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.pill.best{color:var(--good);border-color:var(--good)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.tile .k{font-size:12px;color:var(--muted)}
+.scroll{overflow-x:auto}
+.note{font-size:13px;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>Run Rate Lab</h1>
+    <p class="lead">You are some months into the year and someone asks where the year will land. Pick one of 150 real monthly series, move the clock, and see what a run rate, last year's shape and Holt-Winters each predicted against what actually happened. None of these series was used to tune anything.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" id="tab-explore" aria-selected="true" aria-controls="view-explore">Explore a series</button>
+    <button class="tab" role="tab" id="tab-score" aria-selected="false" aria-controls="view-score">Scoreboard</button>
+  </div>
+
+  <section id="view-explore" class="card" role="tabpanel" aria-labelledby="tab-explore">
+    <div class="controls">
+      <label for="cat">Category
+        <select id="cat"></select>
+      </label>
+      <label for="series">Series
+        <select id="series"></select>
+      </label>
+      <button id="next" type="button">Next series</button>
+    </div>
+    <label for="m"><span>Months of the year elapsed: <strong id="mlabel" style="color:var(--ink)"></strong></span>
+      <input id="m" type="range" min="1" max="11" step="1" value="3">
+    </label>
+    <div id="chips" class="chips" aria-label="Methods shown"></div>
+    <div class="scroll"><svg id="chart" class="chart" viewBox="0 0 900 372" role="img" aria-label="Monthly values with each method's forecast for the rest of the year"></svg></div>
+    <p id="verdict" class="verdict"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Method</th><th class="num">Predicted year total</th><th class="num">Error</th><th>Over / under</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note">Values are indexed: the 12 months before the target year average 100. Month 1 is the first month of the series' last complete 12-month block, so the labels are positions, not calendar months.</p>
+  </section>
+
+  <section id="view-score" class="card" role="tabpanel" aria-labelledby="tab-score" hidden>
+    <h2>How the methods scored on all 150 held-out series</h2>
+    <p class="lead">Two target years per series, three forecast origins each. Scored once, after the method and the pass bar were locked on a separate tuning set.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="tabs" role="group" aria-label="Error measure">
+      <button class="tab" id="m-total" aria-selected="true">Error on the year total</button>
+      <button class="tab" id="m-unknown" aria-selected="false">Error on the unknown part</button>
+    </div>
+    <div class="scroll"><svg id="bars" class="chart" viewBox="0 0 900 320" role="img" aria-label="Mean absolute percentage error by method and origin"></svg></div>
+    <p class="note" id="barnote"></p>
+  </section>
+
+  <footer class="note">Data: M4 competition monthly series (Makridakis, Spiliotis, Assimakopoulos), indexed. Code, protocol and tests: <a href="https://github.com/mathis437/runrate-lab">github.com/mathis437/runrate-lab</a>.</footer>
+</div>
+
+<script>
+const METHODS = [
+  {k:"runrate_ytd", name:"Run rate (average month so far)", css:"--run"},
+  {k:"runrate_l3m", name:"Run rate (last 3 months)", css:"--l3m"},
+  {k:"seasonal_naive", name:"Same months as last year", css:"--naive"},
+  {k:"seasonal_yoy", name:"Last year's shape x YTD growth", css:"--yoy"},
+  {k:"ets_damped", name:"Holt-Winters (damped)", css:"--ets"},
+];
+const show = Object.fromEntries(METHODS.map(m => [m.k, m.k === "runrate_ytd" || m.k === "ets_damped"]));
+let DATA = null, cur = null;
+const $ = id => document.getElementById(id);
+const sum = a => a.reduce((s, v) => s + v, 0);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const pct = v => (v >= 0 ? "+" : "") + (100 * v).toFixed(1) + "%";
+
+function landing(s, m, k) { return sum(s.year.slice(0, m)) + sum(s.paths[m][k]); }
+
+function pickDefault() {
+  // a strongly seasonal series whose run-rate error at month 3 sits at the 75th percentile of that group
+  const strong = DATA.series.filter(s => s.seasonality >= 0.6);
+  const errs = strong.map(s => [Math.abs(landing(s, 3, "runrate_ytd") / sum(s.year) - 1), s]).sort((a, b) => a[0] - b[0]);
+  return errs[Math.floor(errs.length * 0.75)][1];
+}
+
+function fillSeries() {
+  const cat = $("cat").value;
+  const list = DATA.series.filter(s => cat === "All" || s.category === cat);
+  $("series").innerHTML = list.map(s => `<option value="${s.id}">${s.category} · seasonality ${s.seasonality.toFixed(2)} · ${s.id}</option>`).join("");
+  return list;
+}
+
+function setSeries(s) {
+  cur = s;
+  $("cat").value = "All";
+  fillSeries();
+  $("series").value = s.id;
+  draw();
+}
+
+function draw() {
+  const m = +$("m").value;
+  $("mlabel").textContent = m;
+  const s = cur, W = 900, H = 372, L = 48, R = 16, T = 16, B = 46;
+  const past = s.past.slice(12), all = past.concat(s.year);
+  const shown = METHODS.filter(x => show[x.k]);
+  let vals = all.slice();
+  shown.forEach(x => vals = vals.concat(s.paths[m][x.k]));
+  let lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.1 || 5;
+  lo -= pad; hi += pad;
+  const X = i => L + (W - L - R) * i / 23, Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const path = (arr, off) => arr.map((v, i) => `${i ? "L" : "M"}${X(i + off).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  let g = "";
+  const step = [1, 2, 5, 10, 20, 50].find(t => (hi - lo) / t <= 6) || 100;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css("--line")}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  g += `<rect x="${X(11.5)}" y="${T}" width="${X(23) - X(11.5) + 6}" height="${H - T - B}" fill="${css("--accent")}" opacity=".05"/>`;
+  for (let i = 0; i < 12; i++) g += `<text x="${X(12 + i)}" y="${H - 28}" text-anchor="middle">${i + 1}</text>`;
+  g += `<text x="${X(12)}" y="${H - 11}" class="strong" text-anchor="start">target year, month number</text><text x="${X(0)}" y="${H - 28}">year before</text>`;
+  const xo = X(11 + m);
+  g += `<line x1="${xo}" x2="${xo}" y1="${T}" y2="${H - B}" stroke="${css("--muted")}" stroke-dasharray="3 4"/><text x="${xo + 6}" y="${T + 10}" class="strong">today: after month ${m}</text>`;
+  g += `<path d="${path(past, 0)}" fill="none" stroke="${css("--muted")}" stroke-width="1.6"/>`;
+  g += `<path d="${path(s.year.slice(0, m), 12)}" fill="none" stroke="${css("--ink")}" stroke-width="2.6"/>`;
+  const rest = s.year.slice(m - 1); // starts at the last known point so the line is continuous
+  g += `<path d="${path(rest, 11 + m)}" fill="none" stroke="${css("--ink")}" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round" opacity=".75"/>`;
+  shown.forEach(x => {
+    const fc = [s.year[m - 1]].concat(s.paths[m][x.k]);
+    g += `<path d="${path(fc, 11 + m)}" fill="none" stroke="${css(x.css)}" stroke-width="2.4" stroke-dasharray="7 4"/>`;
+    g += `<circle cx="${X(23)}" cy="${Y(fc[fc.length - 1])}" r="3.5" fill="${css(x.css)}"/>`;
+  });
+  g += `<circle cx="${xo}" cy="${Y(s.year[m - 1])}" r="4" fill="${css("--ink")}"/>`;
+  $("chart").innerHTML = g;
+
+  const actual = sum(s.year);
+  const rows = METHODS.map(x => ({x, f: landing(s, m, x.k)})).map(r => ({...r, e: r.f / actual - 1})).sort((a, b) => Math.abs(a.e) - Math.abs(b.e));
+  const maxE = Math.max(0.15, ...rows.map(r => Math.abs(r.e)));
+  $("rows").innerHTML = rows.map((r, i) => {
+    const w = 50 * Math.abs(r.e) / maxE, left = r.e >= 0 ? 50 : 50 - w;
+    return `<tr><td><span class="chip" style="padding:0"><i style="background:var(${r.x.css})"></i>${r.x.name}</span> ${i === 0 ? '<span class="pill best">closest</span>' : ""}</td>
+      <td class="num">${r.f.toFixed(0)}</td><td class="num">${pct(r.e)}</td>
+      <td><div class="bar" aria-hidden="true"><b style="left:${left}%;width:${w}%;background:var(${r.x.css})"></b></div></td></tr>`;
+  }).join("") + `<tr><td><strong>What actually happened</strong></td><td class="num"><strong>${actual.toFixed(0)}</strong></td><td></td><td></td></tr>`;
+
+  const run = rows.find(r => r.x.k === "runrate_ytd"), ets = rows.find(r => r.x.k === "ets_damped");
+  const dir = e => e >= 0 ? "too high" : "too low";
+  $("verdict").innerHTML = `After month ${m}, the run rate would have put the year <strong>${(100 * Math.abs(run.e)).toFixed(1)}% ${dir(run.e)}</strong>; Holt-Winters <strong>${(100 * Math.abs(ets.e)).toFixed(1)}% ${dir(ets.e)}</strong>. ${Math.abs(run.e) < Math.abs(ets.e) ? "Here the simple run rate was closer. It wins on roughly a third of cases." : "On this series the seasonal model earns its keep."}`;
+}
+
+function drawBars(measure) {
+  const sb = DATA.scoreboard.by_method, W = 900, H = 320, L = 48, R = 16, T = 20, B = 52;
+  const ks = METHODS.map(x => x.k), mx = Math.max(...ks.flatMap(k => [3, 6, 9].map(m => sb[k][m][measure]))) * 1.15;
+  let g = "";
+  const step = measure === "mape" ? 1 : 2;
+  for (let v = 0; v <= mx; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${T + (H - T - B) * (1 - v / mx)}" y2="${T + (H - T - B) * (1 - v / mx)}" stroke="${css("--line")}"/><text x="${L - 8}" y="${T + (H - T - B) * (1 - v / mx) + 4}" text-anchor="end">${v}%</text>`;
+  const gw = (W - L - R) / 3, bw = (gw - 40) / ks.length;
+  [3, 6, 9].forEach((m, gi) => {
+    ks.forEach((k, i) => {
+      const v = sb[k][m][measure], h = (H - T - B) * v / mx, x = L + gi * gw + 20 + i * bw, c = METHODS.find(z => z.k === k).css;
+      g += `<rect x="${x}" y="${H - B - h}" width="${bw - 4}" height="${h}" rx="3" fill="${css(c)}"/><text x="${x + (bw - 4) / 2}" y="${H - B - h - 5}" text-anchor="middle" class="strong">${v.toFixed(1)}</text>`;
+    });
+    g += `<text x="${L + gi * gw + gw / 2}" y="${H - 28}" text-anchor="middle" class="strong">after month ${m}</text>`;
+  });
+  g += METHODS.map((x, i) => `<rect x="${L + i * 172}" y="${H - 14}" width="10" height="10" rx="2" fill="${css(x.css)}"/><text x="${L + i * 172 + 14}" y="${H - 5}">${x.name.replace(" (average month so far)", " (YTD)").replace("Last year's shape x YTD growth", "Last year x growth")}</text>`).join("");
+  $("bars").innerHTML = g;
+  $("barnote").textContent = measure === "mape"
+    ? "Mean absolute % error on the full-year total. Every method gets better later in the year, because more of the total is already known."
+    : "Mean absolute % error on the months still unknown at the origin. The run rate barely improves: the part it has to predict does not get easier to predict.";
+}
+
+function drawTiles() {
+  const g = DATA.scoreboard.gain_ets_vs_runrate;
+  const t = (v, k) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  $("tiles").innerHTML = t(g.all[0].toFixed(1) + "%", `error reduction of Holt-Winters vs the run rate (95% CI ${g.all[1]} to ${g.all[2]})`)
+    + t(g["6"][0].toFixed(1) + "%", `at month 6, the tightest origin (CI ${g["6"][1]} to ${g["6"][2]})`)
+    + t(DATA.scoreboard.n_series, "series, never used for tuning");
+}
+
+function setTab(which) {
+  const ex = which === "explore";
+  $("view-explore").hidden = !ex; $("view-score").hidden = ex;
+  $("tab-explore").setAttribute("aria-selected", ex); $("tab-score").setAttribute("aria-selected", !ex);
+  if (!ex) { drawTiles(); drawBars(measure); }
+}
+let measure = "mape";
+
+function init() {
+  const cats = ["All"].concat([...new Set(DATA.series.map(s => s.category))]);
+  $("cat").innerHTML = cats.map(c => `<option>${c}</option>`).join("");
+  $("chips").innerHTML = METHODS.map(x => `<button type="button" class="chip" data-k="${x.k}" aria-pressed="${show[x.k]}"><i style="background:var(${x.css})"></i>${x.name}</button>`).join("");
+  $("chips").onclick = e => { const b = e.target.closest("button"); if (!b) return; show[b.dataset.k] = !show[b.dataset.k]; b.setAttribute("aria-pressed", show[b.dataset.k]); draw(); };
+  $("cat").onchange = () => { const l = fillSeries(); cur = l[0]; $("series").value = cur.id; draw(); };
+  $("series").onchange = () => { cur = DATA.series.find(s => s.id === $("series").value); draw(); };
+  $("next").onclick = () => { const l = fillSeries(); const i = l.findIndex(s => s.id === cur.id); cur = l[(i + 1) % l.length]; $("series").value = cur.id; draw(); };
+  $("m").oninput = draw;
+  $("tab-explore").onclick = () => setTab("explore"); $("tab-score").onclick = () => setTab("score");
+  $("m-total").onclick = () => { measure = "mape"; $("m-total").setAttribute("aria-selected", true); $("m-unknown").setAttribute("aria-selected", false); drawBars(measure); };
+  $("m-unknown").onclick = () => { measure = "mape_unknown"; $("m-total").setAttribute("aria-selected", false); $("m-unknown").setAttribute("aria-selected", true); drawBars(measure); };
+  setSeries(pickDefault());
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { draw(); if (!$("view-score").hidden) drawBars(measure); });
+}
+
+fetch("demo_data.json").then(r => r.json()).then(d => { DATA = d; init(); }).catch(() => {
+  $("verdict").textContent = "The data file demo_data.json could not be loaded. Serve this folder with: python -m http.server";
+});
+</script>
+</body>
+</html>
