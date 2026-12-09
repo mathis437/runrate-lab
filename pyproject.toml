@@ -1,0 +1,16 @@
+[project]
+name = "runrate-lab"
+version = "0.1.0"
+description = "How good is a run rate? A pre-registered backtest of full-year landing forecasts on 300 real monthly series"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8", "tabulate>=0.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+# Run from a clone (python -m runrate ...): paths are relative to the repository root.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
