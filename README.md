@@ -10,6 +10,8 @@ You are a few months into the year and someone asks where the year will land. Th
 
 <p align="center"><img src="docs/demo.png" alt="Interactive explorer: one series, the run rate and Holt-Winters forecasts against what happened" width="620"></p>
 
+**[Open the live explorer](https://mathis437.github.io/runrate-lab/demo.html)**
+
 ## In 30 seconds
 
 - **A seasonal model beats the run rate by 22.5%** (95% CI 14.5 to 30.8) in error on the full-year total. That is on 150 series never used to choose anything, and it cleared the bar I wrote down before scoring.
@@ -22,7 +24,7 @@ You are a few months into the year and someone asks where the year will land. Th
 `docs/demo.html` is a single-page explorer: pick a series, move the "months elapsed" slider, and watch each method's forecast for the rest of the year against what really happened. A Scoreboard tab shows all methods on the held-out set.
 
 ```bash
-python -m http.server -d docs     # then open http://localhost:8000/demo.html
+python -m http.server -d docs     # then open http://localhost:8000/demo.html (or use the live link above)
 ```
 
 ## The setup
